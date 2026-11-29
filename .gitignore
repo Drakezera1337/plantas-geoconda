@@ -1,0 +1,5 @@
+# só o jogo vai para o site; originais e ferramentas ficam no PC
+raw/
+ferramentas/
+.claude/
+*.pyc
