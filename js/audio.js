@@ -8,8 +8,26 @@ const Som = (() => {
   const pref = JSON.parse(localStorage.getItem("geoconda_som") || '{"musica":true,"efeitos":true}');
   const savePref = () => localStorage.setItem("geoconda_som", JSON.stringify(pref));
 
+  // Celulares só liberam o som dentro de um toque. No iPhone, além disso, a chave de silencioso
+  // corta o WebAudio: marcar a sessão como "playback" e tocar um <audio> mudo faz o som sair mesmo assim.
+  let audioMudo = null;
+  function destravar() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    if (ac && ac.state !== "running") ac.resume();
+    if (ac) { // um "clique" vazio dentro do gesto destrava o iOS
+      const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource();
+      s.buffer = b; s.connect(ac.destination); s.start(0);
+    }
+    if (!audioMudo) {
+      audioMudo = new Audio("data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==");
+      audioMudo.loop = true; audioMudo.setAttribute("playsinline", "");
+    }
+    audioMudo.play().catch(() => {});
+  }
+  ["touchend", "click", "pointerup", "keydown"].forEach(ev => document.addEventListener(ev, () => { if (ac) destravar(); }, { passive: true }));
+
   function init() {
-    if (ac) { if (ac.state === "suspended") ac.resume(); return; }
+    if (ac) { destravar(); return; }
     ac = new (window.AudioContext || window.webkitAudioContext)();
     const comp = ac.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 4;
@@ -22,6 +40,7 @@ const Som = (() => {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     step = 0; nextT = ac.currentTime + 0.15; // começa a música pedida antes do primeiro clique
     setInterval(scheduler, 25);
+    destravar();
   }
 
   // ---------- blocos básicos ----------
@@ -174,8 +193,8 @@ const Som = (() => {
     get efeitosOn() { return pref.efeitos; },
     alternarMusica() { pref.musica = !pref.musica; savePref(); if (musicBus) musicBus.gain.setTargetAtTime(pref.musica ? 0.32 : 0, ac.currentTime, 0.1); },
     alternarEfeitos() { pref.efeitos = !pref.efeitos; savePref(); if (sfxBus) sfxBus.gain.setTargetAtTime(pref.efeitos ? 0.75 : 0, ac.currentTime, 0.05); },
-    suspender() { if (ac && ac.state === "running") ac.suspend(); },
-    retomar() { if (ac && ac.state === "suspended") { ac.resume(); nextT = Math.max(nextT, ac.currentTime + 0.1); } },
+    suspender() { if (ac && ac.state === "running") ac.suspend(); if (audioMudo) audioMudo.pause(); },
+    retomar() { if (ac && ac.state !== "running") { ac.resume(); nextT = Math.max(nextT, ac.currentTime + 0.1); } },
     abafar(sim) { if (musicBus && pref.musica) musicBus.gain.setTargetAtTime(sim ? 0.1 : 0.32, ac.currentTime, 0.2); },
   };
 })();

@@ -22,7 +22,9 @@ function plantasLiberadas() {
 let scale = 1, pseudoFs = false; // pseudoFs: "tela cheia" só na janela, se o navegador recusar a real
 // celular/tela baixa: usa o layout de tela cheia (sem título), para o jogo ocupar o máximo possível
 const ehToque = matchMedia("(pointer: coarse)").matches;
+let ultimoTam = "";
 function fit() {
+  ultimoTam = innerWidth + "x" + innerHeight;
   const compacto = ehToque || innerHeight < 560;
   const fs = !!document.fullscreenElement || pseudoFs || compacto;
 
@@ -52,6 +54,10 @@ function toggleFullscreen() {
   setTimeout(() => { if (!document.fullscreenElement && !pseudoFs) fallback(); }, 600);
 }
 addEventListener("resize", fit);
+// ao girar, alguns celulares só atualizam o tamanho depois do aviso: confere de novo em seguida
+addEventListener("orientationchange", () => [100, 300, 700].forEach(t => setTimeout(fit, t)));
+if (window.visualViewport) visualViewport.addEventListener("resize", fit);
+setInterval(() => { if (innerWidth + "x" + innerHeight !== ultimoTam) fit(); }, 400);
 document.addEventListener("fullscreenchange", fit);
 document.getElementById("fsBtn").addEventListener("click", e => { e.currentTarget.blur(); toggleFullscreen(); });
 fit();
@@ -74,7 +80,7 @@ function sprite(img, x, y, h, sx = 1, sy = 1, rot = 0) {
 function spriteOu(nome, x, y, h, sx, sy, rot, cor = "#7a6") {
   if (IMG[nome]) return sprite(IMG[nome], x, y, h, sx, sy, rot);
   circle(x, y - h * 0.45, h * 0.4, cor);
-  ctx.fillStyle = "#fff"; ctx.font = `bold ${Math.round(h * 0.35)}px Segoe UI`; ctx.textAlign = "center";
+  ctx.fillStyle = "#fff"; ctx.font = `bold ${Math.round(h * 0.35)}px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif`; ctx.textAlign = "center";
   ctx.fillText(nome[0].toUpperCase(), x, y - h * 0.32);
 }
 
@@ -556,7 +562,7 @@ function drawHUD() {
   // banco de gemas
   rr(8, 8, 94, 84, 10); ctx.fillStyle = "#2a1e10dd"; ctx.fill();
   drawGem(55, 34, 17, true);
-  ctx.fillStyle = "#fff"; ctx.font = "bold 20px Segoe UI"; ctx.fillText(S.gems, 55, 82);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 20px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(S.gems, 55, 82);
   // cartas
   S.deck.forEach((id, i) => {
     const P = PLANTS[id], x = CARD.x + i * (CARD.w + CARD.gap), y = CARD.y;
@@ -567,10 +573,10 @@ function drawHUD() {
     const k = Math.min(0.54, 42 / P.h * 0.95 + 0.02);
     ctx.translate(x + CARD.w / 2, y + 52 - 36 * k); ctx.scale(k, k); drawPlant(id, 0, 0, null);
     ctx.restore();
-    ctx.fillStyle = "#3a2a10"; ctx.font = "bold 10px Segoe UI"; ctx.fillText(P.name, x + CARD.w / 2, y + CARD.h - 19);
+    ctx.fillStyle = "#3a2a10"; ctx.font = "bold 10px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(P.name, x + CARD.w / 2, y + CARD.h - 19);
     spriteOu("gema", x + CARD.w / 2 - 17, y + CARD.h - 3, 14, 1, 1, 0, "#59e0ff");
-    ctx.font = "bold 14px Segoe UI"; ctx.fillStyle = "#0a4a6a"; ctx.fillText(P.cost, x + CARD.w / 2 + 8, y + CARD.h - 5);
-    ctx.fillStyle = "#3338"; ctx.font = "10px Segoe UI"; ctx.textAlign = "left"; ctx.fillText(i + 1, x + 5, y + 12); ctx.textAlign = "center";
+    ctx.font = "bold 14px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillStyle = "#0a4a6a"; ctx.fillText(P.cost, x + CARD.w / 2 + 8, y + CARD.h - 5);
+    ctx.fillStyle = "#3338"; ctx.font = "10px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.textAlign = "left"; ctx.fillText(i + 1, x + 5, y + 12); ctx.textAlign = "center";
     if (!ok) {
       ctx.fillStyle = "#0007"; rr(x, y, CARD.w, CARD.h, 8); ctx.fill();
       if (S.cds[i] > 0) { ctx.fillStyle = "#0008"; ctx.fillRect(x, y, CARD.w, CARD.h * S.cds[i] / P.cd); }
@@ -580,33 +586,33 @@ function drawHUD() {
   const sx = shovelX();
   rr(sx, CARD.y, 64, CARD.h, 8); ctx.fillStyle = S.shovel ? "#c9a06a" : "#7a5a3a"; ctx.fill();
   spriteOu("pa", sx + 32, CARD.y + 64, 52, 1, 1, S.shovel ? -0.3 : 0, "#975");
-  ctx.font = "bold 11px Segoe UI"; ctx.fillStyle = "#fff"; ctx.fillText("Pá (S)", sx + 32, CARD.y + 78);
+  ctx.font = "bold 11px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText("Pá (S)", sx + 32, CARD.y + 78);
   // nível e progresso das ondas
   const px = 806, pw = 126;
-  ctx.font = "bold 12px Segoe UI"; ctx.fillStyle = "#ffe9a8";
+  ctx.font = "bold 12px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillStyle = "#ffe9a8";
   ctx.fillText(`Nível ${S.lvl + 1}`, px + pw / 2, 24);
   ctx.fillStyle = "#0008"; rr(px, 32, pw, 14, 7); ctx.fill();
   if (S.wave) { ctx.fillStyle = "#d23"; rr(px, 32, Math.max(14, pw * S.wave / S.totalWaves), 14, 7); ctx.fill(); }
   for (let n = 1; n <= S.totalWaves; n++) if (ehHorda(n)) spriteOu("lesma", px + pw * n / S.totalWaves - 4, 50, 18, 1, 1, 0, "#8a5");
-  ctx.fillStyle = "#fff"; ctx.font = "bold 12px Segoe UI";
+  ctx.fillStyle = "#fff"; ctx.font = "bold 12px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif";
   ctx.fillText(S.wave === 0 ? `1ª onda em ${Math.ceil(S.nextWaveT)}s` : `Onda ${S.wave}/${S.totalWaves}`, px + pw / 2, 68);
   // pausa e música
   rr(W - 58, 12, 46, 38, 8); ctx.fillStyle = "#0007"; ctx.fill();
-  ctx.fillStyle = "#fff"; ctx.font = "bold 18px Segoe UI"; ctx.fillText(S.paused ? "▶" : "❚❚", W - 35, 38);
+  ctx.fillStyle = "#fff"; ctx.font = "bold 18px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(S.paused ? "▶" : "❚❚", W - 35, 38);
   rr(W - 58, 54, 46, 32, 8); ctx.fillStyle = "#0007"; ctx.fill();
-  ctx.fillStyle = Som.musicaOn ? "#fff" : "#f88"; ctx.font = "bold 17px Segoe UI"; ctx.fillText(Som.musicaOn ? "♪" : "♪̸", W - 35, 76);
+  ctx.fillStyle = Som.musicaOn ? "#fff" : "#f88"; ctx.font = "bold 17px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(Som.musicaOn ? "♪" : "♪̸", W - 35, 76);
   if (!Som.musicaOn) { ctx.strokeStyle = "#f88"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(W - 46, 80); ctx.lineTo(W - 24, 60); ctx.stroke(); }
   // mensagens
   if (S.msgT > 0) {
     ctx.globalAlpha = Math.min(1, S.msgT);
-    ctx.font = "bold 30px Segoe UI"; ctx.fillStyle = "#000a"; ctx.fillText(S.msg, W / 2 + 2, H / 2 + 2);
+    ctx.font = "bold 30px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillStyle = "#000a"; ctx.fillText(S.msg, W / 2 + 2, H / 2 + 2);
     ctx.fillStyle = "#ffeb6a"; ctx.fillText(S.msg, W / 2, H / 2);
     ctx.globalAlpha = 1;
   }
   if (S.paused) {
     ctx.fillStyle = "#0008"; ctx.fillRect(0, GY, W, H - GY);
-    ctx.fillStyle = "#fff"; ctx.font = "bold 44px Segoe UI"; ctx.fillText("PAUSADO", W / 2, H / 2 + 20);
-    ctx.font = "16px Segoe UI"; ctx.fillText(ehToque ? "Toque na tela para continuar" : "P ou Espaço para continuar", W / 2, H / 2 + 50);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 44px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText("PAUSADO", W / 2, H / 2 + 20);
+    ctx.font = "16px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(ehToque ? "Toque na tela para continuar" : "P ou Espaço para continuar", W / 2, H / 2 + 50);
   }
 }
 
@@ -793,6 +799,7 @@ function fimDeNivel(venceu) {
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (innerWidth + "x" + innerHeight !== ultimoTam) fit(); // garantia: tela mudou sem aviso
   if (S && overlay.classList.contains("hide")) update(dt);
   draw();
   requestAnimationFrame(loop);
@@ -803,5 +810,8 @@ requestAnimationFrame(loop);
 
 // ---------- App instalável (PWA): guarda o jogo no aparelho para abrir até sem internet ----------
 if ("serviceWorker" in navigator && location.protocol === "https:") { // só no site publicado (não atrapalha testes locais)
+  const tinhaVersao = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register("sw.js").catch(() => {});
+  // chegou versão nova do jogo: recarrega sozinho (só se não estiver no meio de uma partida)
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (tinhaVersao && !emJogo()) location.reload(); });
 }
