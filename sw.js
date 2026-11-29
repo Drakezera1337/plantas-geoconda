@@ -1,6 +1,6 @@
 // Service worker: guarda todos os arquivos do jogo no aparelho (funciona sem internet).
 // Ao mudar qualquer arquivo do jogo, aumente VERSAO para os celulares baixarem a versão nova.
-const VERSAO = "geoconda-v2";
+const VERSAO = "geoconda-v3";
 const ARQUIVOS = [
   "./",
   "index.html",
@@ -44,7 +44,8 @@ const ARQUIVOS = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  // cache: "reload" ignora o cache do navegador, para não guardar arquivos velhos
+  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k))))
@@ -55,7 +56,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
   const ehCodigo = e.request.mode === "navigate" || /\.(html|js|webmanifest)$|\/$/.test(new URL(e.request.url).pathname);
-  const daRede = () => fetch(e.request).then(resp => {
+  const daRede = () => fetch(ehCodigo ? new Request(e.request.url, { cache: "no-cache" }) : e.request).then(resp => {
     if (resp.ok) { const copia = resp.clone(); caches.open(VERSAO).then(c => c.put(e.request, copia)); }
     return resp;
   });
