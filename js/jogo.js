@@ -159,7 +159,7 @@ cv.addEventListener("pointerdown", e => {
   // botões do canto: pausa e som
   if (x > W - 60 && y > 12 && y < 50) { pausar(!S.paused); return; }
   if (x > W - 60 && y > 54 && y < 86) { Som.alternarMusica(); return; }
-  // gemas
+  // sóis
   for (let i = S.drops.length - 1; i >= 0; i--) {
     const d = S.drops[i];
     if (!d.collect && Math.hypot(d.x - x, d.y - y) < (S.toque ? 46 : 32)) { d.collect = true; Som.play("gemaPega"); return; }
@@ -187,7 +187,7 @@ cv.addEventListener("pointerdown", e => {
 function escolher(i) {
   const P = PLANTS[S.deck[i]];
   if (S.cds[i] > 0) { toast("Recarregando...", 1.2); Som.play("erro"); return; }
-  if (S.gems < P.cost) { toast("Gemas insuficientes!", 1.2); Som.play("erro"); return; }
+  if (S.gems < P.cost) { toast("Sóis insuficientes!", 1.2); Som.play("erro"); return; }
   S.sel = S.sel === i ? -1 : i; S.shovel = false; Som.play("escolher");
 }
 function plantar(i, r, c) {
@@ -247,7 +247,7 @@ function update(dt) {
   S.t += dt; S.msgT -= dt;
   S.cds = S.cds.map(v => Math.max(0, v - dt));
 
-  // gemas do céu
+  // sóis do céu
   S.skyT -= dt;
   if (S.skyT <= 0) {
     S.skyT = 10 + Math.random() * 3;
@@ -299,7 +299,7 @@ function update(dt) {
       }
     }
   }
-  // gemas
+  // sóis
   for (let i = S.drops.length - 1; i >= 0; i--) {
     const d = S.drops[i];
     if (d.collect) {
@@ -465,8 +465,8 @@ function circle(x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x,
 
 function drawGem(x, y, s, glow) {
   ctx.save();
-  if (glow) { ctx.shadowColor = "#8ef"; ctx.shadowBlur = 18; }
-  spriteOu("gema", x, y + s * 1.1, s * 2.3, 1, 1, 0, "#59e0ff");
+  if (glow) { ctx.shadowColor = "#fd4"; ctx.shadowBlur = 18; }
+  spriteOu("gema", x, y + s * 1.1, s * 2.3, 1, 1, 0, "#ffc21a");
   ctx.restore();
 }
 
@@ -480,7 +480,7 @@ function drawPlant(id, x, y, p, alpha = 1) {
   if (p && p.anim > 0 && SHOOTERS.includes(id)) { sx *= 1.08; sy *= 0.92; } // recuo do tiro
   switch (id) {
     case "pimenta": if (p) { const g = 1 + (1 - p.fuse) * 0.5 + Math.sin(t * 40) * 0.05; sx *= g; sy *= g; } break;
-    case "cristal": if (p && p.t > 10) { ctx.shadowColor = "#9ef"; ctx.shadowBlur = 20 + Math.sin(t * 8) * 8; } break;
+    case "cristal": if (p && p.t > 10) { ctx.shadowColor = "#fd6"; ctx.shadowBlur = 20 + Math.sin(t * 8) * 8; } break;
     case "muralha": if (p && p.hp < p.max * 0.5) ctx.filter = p.hp < p.max * 0.25 ? "brightness(0.7) sepia(0.5)" : "brightness(0.85) sepia(0.25)"; break;
     case "bulbo":
       if (p && !p.armed) { base = 46; sy *= 0.75; ctx.filter = "brightness(0.8)"; }
@@ -559,7 +559,7 @@ function drawBoard() {
 
 function drawHUD() {
   ctx.textAlign = "center";
-  // banco de gemas
+  // banco de sóis
   rr(8, 8, 94, 84, 10); ctx.fillStyle = "#2a1e10dd"; ctx.fill();
   drawGem(55, 34, 17, true);
   ctx.fillStyle = "#fff"; ctx.font = "bold 20px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(S.gems, 55, 82);
@@ -574,7 +574,7 @@ function drawHUD() {
     ctx.translate(x + CARD.w / 2, y + 52 - 36 * k); ctx.scale(k, k); drawPlant(id, 0, 0, null);
     ctx.restore();
     ctx.fillStyle = "#3a2a10"; ctx.font = "bold 10px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(P.name, x + CARD.w / 2, y + CARD.h - 19);
-    spriteOu("gema", x + CARD.w / 2 - 17, y + CARD.h - 3, 14, 1, 1, 0, "#59e0ff");
+    spriteOu("gema", x + CARD.w / 2 - 17, y + CARD.h - 3, 14, 1, 1, 0, "#ffc21a");
     ctx.font = "bold 14px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillStyle = "#0a4a6a"; ctx.fillText(P.cost, x + CARD.w / 2 + 8, y + CARD.h - 5);
     ctx.fillStyle = "#3338"; ctx.font = "10px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.textAlign = "left"; ctx.fillText(i + 1, x + 5, y + 12); ctx.textAlign = "center";
     if (!ok) {
@@ -682,7 +682,7 @@ function telaMenu() {
       <button id="bMus" class="small"></button><button id="bSfx" class="small"></button>
       <button id="bReset" class="small dim">Apagar progresso</button>
     </div>
-    <p class="hint">${ehToque ? "Toque numa carta e depois na grama para plantar. Toque nas gemas para pegá-las." : "Teclas: 1–8 escolhem a planta · S pá · P pausa · M música · F tela cheia · Esc cancela"}</p>`);
+    <p class="hint">${ehToque ? "Toque numa carta e depois na grama para plantar. Toque nos sóis para pegá-los." : "Teclas: 1–8 escolhem a planta · S pá · P pausa · M música · F tela cheia · Esc cancela"}</p>`);
   atualizarBotoesSom();
   on("bJogar", telaMapa);
   on("bMus", () => { Som.alternarMusica(); atualizarBotoesSom(); });
@@ -712,7 +712,7 @@ function telaMapa() {
 
 function cartaHTML(id, extra = "") {
   const P = PLANTS[id];
-  return `<div class="carta ${extra}" data-id="${id}">${img(id)}<b>${P.name}</b><span>💎 ${P.cost}</span></div>`;
+  return `<div class="carta ${extra}" data-id="${id}">${img(id)}<b>${P.name}</b><span>☀️ ${P.cost}</span></div>`;
 }
 
 function telaIntro(lvl) {
@@ -781,7 +781,7 @@ function fimDeNivel(venceu) {
       on("bMapa", telaMapa); Som.musica("menu"); return;
     }
     const premio = primeiraVez && L.premio ? `
-      <div class="novo premio">${img(L.premio)}<div><small>NOVA PLANTA LIBERADA!</small><b>${PLANTS[L.premio].name} — 💎 ${PLANTS[L.premio].cost}</b><p>${PLANTS[L.premio].desc}</p></div></div>` : "";
+      <div class="novo premio">${img(L.premio)}<div><small>NOVA PLANTA LIBERADA!</small><b>${PLANTS[L.premio].name} — ☀️ ${PLANTS[L.premio].cost}</b><p>${PLANTS[L.premio].desc}</p></div></div>` : "";
     mostrarTela(`
       <h2>🌻 Nível ${lvl + 1} concluído!</h2>
       <p>Lesmas derrotadas: <b>${S.killed}</b></p>

@@ -6,7 +6,7 @@
 
 // h = altura do desenho na grama; startCd = recarga no início do nível (segundos)
 const PLANTS = {
-  cristal:   { name: "Cristalina",    cost: 50,  cd: 7.5, hp: 300,  h: 76, desc: "Gera uma gema a cada 12 segundos. Plante várias logo no começo!" },
+  cristal:   { name: "Girassol",      cost: 50,  cd: 7.5, hp: 300,  h: 76, desc: "Gera um sol a cada 12 segundos. Plante vários logo no começo!" },
   semente:   { name: "Atiradora",     cost: 100, cd: 7.5, hp: 300,  h: 76, desc: "Atira sementes nas lesmas da sua fileira." },
   muralha:   { name: "Cacto-Muro",    cost: 50,  cd: 25,  hp: 4000, h: 84, startCd: 12, desc: "Segura as lesmas por muito tempo e espeta quem morde." },
   pimenta:   { name: "Pimenta-Bum",   cost: 150, cd: 35,  hp: 9999, h: 70, startCd: 20, desc: "Explode na hora e acaba com tudo numa área 3x3." },
@@ -38,7 +38,7 @@ const ENEMIES = {
 // pool = chance relativa de cada inimigo aparecer; novo = inimigo apresentado no nível; premio = planta liberada ao vencer
 const LEVELS = [
   { name: "O Primeiro Broto",     waves: 4,  pool: { lesma: 1 },                                         novo: "lesma",     premio: "muralha",
-    dica: "Plante Cristalinas para gerar gemas e Atiradoras para defender!" },
+    dica: "Plante Girassóis para gerar sóis e Atiradoras para defender!" },
   { name: "Cascos no Caminho",    waves: 5,  pool: { lesma: 3, casco: 1.2 },                             novo: "casco",     premio: "pimenta" },
   { name: "Correria no Pântano",  waves: 5,  pool: { lesma: 3, casco: 1.2, veloz: 1 },                   novo: "veloz",     premio: "cogumelo" },
   { name: "Armaduras Brilhantes", waves: 6,  pool: { lesma: 3, casco: 1.5, veloz: 1, besouro: 0.7 },     novo: "besouro",   premio: "gelo" },
