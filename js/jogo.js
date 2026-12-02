@@ -94,7 +94,7 @@ function iniciarNivel(lvl, deck) {
   S = {
     lvl, L, deck, gems: 150, t: 0,
     grid: Array.from({ length: ROWS }, () => Array(COLS).fill(null)),
-    enemies: [], shots: [], lobs: [], drops: [], fx: [],
+    enemies: [], shots: [], lobs: [], drops: [], fx: [], acidos: [],
     mowers: Array.from({ length: ROWS }, (_, r) => ({ r, x: GX - 60, active: false, used: false })),
     cds: deck.map(id => PLANTS[id].startCd || 0), sel: -1, shovel: false, paused: false, over: false,
     wave: 0, totalWaves: L.waves, queue: [], nextWaveT: lvl === 0 ? 25 : 20, skyT: 4, hordaAtiva: false,
@@ -105,30 +105,39 @@ function iniciarNivel(lvl, deck) {
   toast(L.dica || `Nível ${lvl + 1}: ${L.name}`, 4);
 }
 
-function ehHorda(n) { return n === S.totalWaves || (S.totalWaves >= 6 && n === Math.ceil(S.totalWaves / 2)); }
+function ehHorda(n) {
+  const T = S.totalWaves;
+  if (n === T) return true;
+  if (T >= 12) return n === Math.round(T / 2) || n === Math.round(T * 0.75); // fases longas: 3 hordas
+  return T >= 6 && n === Math.ceil(T / 2);
+}
 
 function montarOnda(n) {
   const L = S.L, big = ehHorda(n);
   // "orçamento" de inimigos da onda: cresce com a onda e com o nível; hordas valem quase o dobro
-  let budget = (1 + n * BAL.porOnda) * (1 + S.lvl * BAL.porNivel) * (big ? BAL.horda : 1) * (S.lvl === 0 ? BAL.nivel1 : 1);
+  // fases longas espalham o mesmo crescimento por mais ondas (duram mais sem ficar impossíveis)
+  const ne = n * 10 / Math.max(10, S.totalWaves);
+  const nivel = S.lvl < 12 ? 1 + S.lvl * BAL.porNivel : BAL.base2 + (S.lvl - 12) * BAL.porNivel2;
+  let budget = (1 + ne * BAL.porOnda) * nivel * (big ? BAL.horda : 1) * (S.lvl === 0 ? BAL.nivel1 : 1);
   const list = [];
   if (L.novo && n === Math.min(2, S.totalWaves) && L.novo !== "lesma") { list.push(L.novo); budget -= ENEMIES[L.novo].cost; }
   const pool = Object.entries(L.pool);
   while (budget >= 1 && list.length < 45) {
-    const ok = pool.filter(([t]) => ENEMIES[t].cost <= budget + 0.5 && (ENEMIES[t].cost < 10 || n >= 3));
+    const ok = pool.filter(([t]) => ENEMIES[t].cost <= budget + 0.5 && (ENEMIES[t].cost < 10 || n >= 3) && !(t === "rei" && (list.includes("rei") || n < 5)));
     if (!ok.length) break;
     let roll = Math.random() * ok.reduce((s, [, w]) => s + w, 0), type = ok[0][0];
     for (const [t, w] of ok) { roll -= w; if (roll <= 0) { type = t; break; } }
     list.push(type); budget -= ENEMIES[type].cost;
   }
-  if (L.final && n === S.totalWaves) list.push("gigante", "mae", "gigante", "gigante");
+  if (L.chefes && n === S.totalWaves) list.push(...L.chefes);
   return list.map((type, i) => ({ type, delay: (big ? BAL.espacoHorda : BAL.espaco) * i + Math.random() * 1.2 }));
 }
 
 function criarInimigo(type, r = Math.floor(Math.random() * ROWS), x = W + 20 + Math.random() * 30) {
   const d = ENEMIES[type];
   const z = { type, r, x, jy: 0, hp: d.hp, max: d.hp, shield: d.shield || 0, shieldMax: d.shield || 0,
-    speed: d.speed, dmg: d.dmg, slow: 0, eating: false, wob: Math.random() * 6, hit: 0, jumped: false, jump: null };
+    speed: d.speed, dmg: d.dmg, slow: 0, eating: false, wob: Math.random() * 6, hit: 0, jumped: false, jump: null,
+    cav: type === "escavadora", preso: 0, timer: 2 + Math.random() * 2, invis: 0, enjoo: 0 };
   S.enemies.push(z); return z;
 }
 
@@ -258,8 +267,10 @@ document.addEventListener("keydown", e => {
 // ============================================================
 const rowY = r => GY + r * CH + CH / 2;
 const vivo = z => z.hp > 0;
+// dá para mirar? (escavadora debaixo da terra e fantasma invisível não podem ser atingidos por tiros)
+const alvo_ = z => z.hp > 0 && !z.cav && !(z.invis > 0);
 function inimigoNaFrente(r, x, alcance = W) {
-  return S.enemies.some(z => z.r === r && vivo(z) && z.x > x - 10 && z.x < Math.min(W + 10, x + alcance));
+  return S.enemies.some(z => z.r === r && alvo_(z) && z.x > x - 10 && z.x < Math.min(W + 10, x + alcance));
 }
 // dano: escudo absorve tiros retos; "fura" ignora o escudo (abóbora, explosão, espinho)
 function ferir(z, dmg, fura = false, semFlash = false) {
@@ -273,7 +284,7 @@ function ferir(z, dmg, fura = false, semFlash = false) {
   z.hp -= dmg; if (!semFlash) z.hit = 0.1;
 }
 function explodir(x, y, r, raio, colunas, dmg) {
-  for (const z of S.enemies) if (vivo(z) && Math.abs(z.r - r) <= raio && Math.abs(z.x - x) < colunas * CW) { z.shield = 0; ferir(z, dmg, true); }
+  for (const z of S.enemies) if (vivo(z) && !z.cav && Math.abs(z.r - r) <= raio && Math.abs(z.x - x) < colunas * CW) { z.shield = 0; ferir(z, dmg, true); }
   S.fx.push({ type: "boom", x, y, t: 0, life: 0.7, s: raio ? 1 : 0.6 });
   Som.play("explosao");
 }
@@ -325,7 +336,7 @@ function update(dt) {
     if (vivo(z)) continue;
     S.enemies.splice(i, 1); S.killed++;
     if (!z.engolido) { S.fx.push({ type: "poof", x: z.x, y: rowY(z.r), t: 0, life: 0.6, s: ENEMIES[z.type].size }); Som.play("lesmaMorre"); }
-    if (z.type === "gigante") S.drops.push({ x: z.x, y: rowY(z.r) - 20, ty: rowY(z.r) + 10, v: 30, life: 10, val: 50 });
+    if (z.type === "gigante" || z.type === "rei") S.drops.push({ x: z.x, y: rowY(z.r) - 20, ty: rowY(z.r) + 10, v: 30, life: 10, val: 50 });
     if (z.type === "mae" && !z.engolido) {
       Som.play("filhotes");
       for (let k = 0; k < 3; k++) {
@@ -352,6 +363,16 @@ function update(dt) {
     }
   }
   for (let i = S.fx.length - 1; i >= 0; i--) { S.fx[i].t += dt; if (S.fx[i].t > S.fx[i].life) S.fx.splice(i, 1); }
+  // ácido das cuspideiras voando até a planta
+  for (let i = S.acidos.length - 1; i >= 0; i--) {
+    const a = S.acidos[i]; a.x -= 320 * dt;
+    if (a.x <= a.tx) {
+      const p = S.grid[a.r][a.c];
+      if (p && p.id !== "espinho") { p.hp -= a.dmg; if (p.hp <= 0) { S.grid[a.r][a.c] = null; Som.play("plantaMorre"); } }
+      S.fx.push({ type: "spark", x: a.x, y: a.y, t: 0, life: 0.35, kind: "acido" }); Som.play("splat");
+      S.acidos.splice(i, 1);
+    }
+  }
 
   if (S.wave >= S.totalWaves && !S.queue.length && !S.enemies.length) fimDeNivel(true);
 }
@@ -365,6 +386,53 @@ function atualizarPlantas(dt) {
       case "cristal":
         if (p.t > 12) { p.t = 0; p.anim = 0.3; S.drops.push({ x: px + 15, y: py - 10, ty: py + 15, v: 30, life: 10, val: 25 }); Som.play("gema"); }
         break;
+      case "solar":
+        if (p.t > 12) {
+          p.t = 0; p.anim = 0.3; Som.play("gema");
+          S.drops.push({ x: px - 12, y: py - 14, ty: py + 12, v: 30, life: 10, val: 25 }, { x: px + 20, y: py - 8, ty: py + 18, v: 30, life: 10, val: 25 });
+        }
+        break;
+      case "fumaca":
+        if (p.t > 2 && inimigoNaFrente(r, px, 4 * CW + 20)) {
+          p.t = 0; p.anim = 0.25;
+          for (const z of S.enemies) if (z.r === r && alvo_(z) && z.x > px - 10 && z.x < px + 4 * CW + 20) ferir(z, 25, true);
+          S.fx.push({ type: "fumaca", x: px + 20, y: py - 6, t: 0, life: 0.6, len: 4 * CW });
+          Som.play("esporo");
+        }
+        break;
+      case "fogo":
+        if (p.t > 2 && inimigoNaFrente(r, px)) {
+          p.t = 0; p.anim = 0.2;
+          S.shots.push({ r, x: px + 28, y: py - 20, ty: py - 16, dmg: 45, kind: "fogo" });
+          Som.play("pavio");
+        }
+        break;
+      case "cipo":
+        if (p.t > 7) {
+          let z = null;
+          for (const e of S.enemies) if (e.r === r && alvo_(e) && !e.jump && e.preso <= 0 && e.x > px - 10 && e.x < px + 3 * CW + 20 && (!z || e.x < z.x)) z = e;
+          if (z) {
+            p.t = 0; p.anim = 0.4;
+            z.preso = (z.type === "gigante" || z.type === "rei") ? 1.5 : 4; z.eating = false;
+            ferir(z, 50, true);
+            S.fx.push({ type: "laco", x: px + 18, y: py - 30, x2: z.x, y2: rowY(r) - 10, t: 0, life: 0.45 });
+            Som.play("mordida");
+          }
+        }
+        break;
+      case "melancia": {
+        if (p.t > 3.5) {
+          let z = null;
+          for (const e of S.enemies) if (e.r === r && alvo_(e) && e.x > px && e.x < W && (!z || e.x < z.x)) z = e;
+          if (z) {
+            p.t = 0; p.anim = 0.35;
+            const prev = z.speed * (CW / 40) * (z.slow > 0 ? 0.5 : 1) * (z.eating || z.preso > 0 ? 0 : 0.9);
+            S.lobs.push({ r, x0: px, y0: py - 40, tx: Math.max(px + 30, z.x - prev), ty: py - 10, t: 0, dur: 0.9, dmg: 100, kind: "melancia" });
+            Som.play("arremesso");
+          }
+        }
+        break;
+      }
       case "semente": case "gelo": case "dupla":
         if (p.t > 1.5 && inimigoNaFrente(r, px)) {
           p.t = 0; p.anim = 0.15;
@@ -391,7 +459,7 @@ function atualizarPlantas(dt) {
       case "catapulta": {
         if (p.t > 3) {
           let alvo = null;
-          for (const z of S.enemies) if (z.r === r && vivo(z) && z.x > px && z.x < W && (!alvo || z.x < alvo.x)) alvo = z;
+          for (const z of S.enemies) if (z.r === r && alvo_(z) && z.x > px && z.x < W && (!alvo || z.x < alvo.x)) alvo = z;
           if (alvo) {
             p.t = 0; p.anim = 0.35;
             const prev = alvo.speed * (CW / 40) * (alvo.slow > 0 ? 0.5 : 1) * (alvo.eating ? 0 : 0.9);
@@ -404,25 +472,25 @@ function atualizarPlantas(dt) {
       case "bulbo":
         if (!p.armed && p.t > 12) { p.armed = true; Som.play("armado"); }
         if (p.armed) {
-          const z = S.enemies.find(z => z.r === r && vivo(z) && !z.jump && Math.abs(z.x - px) < CW * 0.6);
+          const z = S.enemies.find(z => z.r === r && vivo(z) && !z.cav && !z.jump && Math.abs(z.x - px) < CW * 0.6);
           if (z) { explodir(px, py, 0, 0, 0.9, 1800); S.grid[r][c] = null; }
         }
         break;
       case "boca":
         if (p.chew > 0) { p.chew -= dt; break; }
         {
-          const z = S.enemies.find(z => z.r === r && vivo(z) && !z.jump && z.x > px - 10 && z.x < px + CW * 1.4);
+          const z = S.enemies.find(z => z.r === r && vivo(z) && !z.cav && !z.jump && z.x > px - 10 && z.x < px + CW * 1.4);
           if (z) {
             p.anim = 0.5;
-            if (z.type === "gigante") { ferir(z, 1500, true); p.chew = 30; Som.play("engolir"); }
+            if (z.type === "gigante" || z.type === "rei") { ferir(z, 1500, true); p.chew = 30; Som.play("engolir"); }
             else { z.hp = 0; z.engolido = true; p.chew = 25; Som.play("engolir"); }
           }
         }
         break;
       case "espinho":
-        for (const z of S.enemies) if (z.r === r && vivo(z) && !z.jump && Math.abs(z.x - 20 - px) < CW / 2) {
+        for (const z of S.enemies) if (z.r === r && vivo(z) && !z.cav && !z.jump && Math.abs(z.x - 20 - px) < CW / 2) {
           ferir(z, 30 * dt, true, true);
-          if (z.type === "gigante") { p.hp -= dt; if (p.hp < 1e9 - 3) S.grid[r][c] = null; } // gigantes esmagam o espinho em 3 s
+          if (z.type === "gigante" || z.type === "rei") { p.hp -= dt; if (p.hp < 1e9 - 3) S.grid[r][c] = null; } // gigantes esmagam o espinho em 3 s
         }
         break;
       case "pimenta":
@@ -437,12 +505,16 @@ function atualizarTiros(dt) {
   for (let i = S.shots.length - 1; i >= 0; i--) {
     const s = S.shots[i]; s.x += 420 * dt; s.y += (s.ty - s.y) * Math.min(1, dt * 12);
     let hit = null;
-    for (const z of S.enemies) if (z.r === s.r && vivo(z) && z.jy < 40 && Math.abs(z.x - s.x) < 22 * ENEMIES[z.type].size + 4) { hit = z; break; }
+    for (const z of S.enemies) if (z.r === s.r && alvo_(z) && z.jy < 40 && Math.abs(z.x - s.x) < 22 * ENEMIES[z.type].size + 4) { hit = z; break; }
     if (hit) {
       const tinhaEscudo = hit.shield > 0;
       ferir(hit, s.dmg);
       if (!tinhaEscudo) {
         if (s.kind === "gelo") { hit.slow = 4; Som.play("splatGelo"); } else Som.play("splat");
+      }
+      if (s.kind === "fogo") { // queima também quem está logo atrás
+        for (const z of S.enemies) if (z !== hit && z.r === s.r && alvo_(z) && z.x >= hit.x - 10 && z.x < hit.x + CW * 1.1) ferir(z, 25, true);
+        S.fx.push({ type: "splash", x: s.x + 20, y: s.y + 10, t: 0, life: 0.4 });
       }
       S.fx.push({ type: "spark", x: s.x, y: s.y, t: 0, life: 0.3, kind: s.kind });
       S.shots.splice(i, 1);
@@ -451,11 +523,50 @@ function atualizarTiros(dt) {
   for (let i = S.lobs.length - 1; i >= 0; i--) {
     const l = S.lobs[i]; l.t += dt / l.dur;
     if (l.t >= 1) {
-      for (const z of S.enemies) if (z.r === l.r && vivo(z) && Math.abs(z.x - l.tx) < 48) ferir(z, l.dmg, true);
-      S.fx.push({ type: "splash", x: l.tx, y: l.ty + 10, t: 0, life: 0.45 });
-      Som.play("abobora");
+      for (const z of S.enemies) if (z.r === l.r && alvo_(z) && Math.abs(z.x - l.tx) < (l.kind === "melancia" ? 70 : 48)) { ferir(z, l.dmg, true); if (l.kind === "melancia") z.slow = 4; }
+      S.fx.push({ type: l.kind === "melancia" ? "gelada" : "splash", x: l.tx, y: l.ty + 10, t: 0, life: 0.5 });
+      Som.play(l.kind === "melancia" ? "splatGelo" : "abobora");
       S.lobs.splice(i, 1);
     }
+  }
+}
+
+// poderes especiais dos inimigos novos
+function habilidades(z, dt, lento) {
+  if (z.jump) return;
+  z.timer -= dt;
+  switch (z.type) {
+    case "fantasma": // some por 2 s a cada 5 s
+      z.invis = Math.max(0, z.invis - dt);
+      if (z.timer <= 0) { z.timer = 5; z.invis = 2; }
+      break;
+    case "curandeira":
+      if (z.timer <= 0 && !z.cav) {
+        z.timer = 4;
+        let curou = false;
+        for (const o of S.enemies) if (vivo(o) && o.hp < o.max && Math.abs(o.r - z.r) <= 1 && Math.abs(o.x - z.x) < CW * 1.6) { o.hp = Math.min(o.max, o.hp + 150); curou = true; }
+        if (curou) { S.fx.push({ type: "cura", x: z.x, y: rowY(z.r), t: 0, life: 0.8 }); Som.play("gemaPega"); }
+      }
+      break;
+    case "cuspideira": { // para a 3 casas da planta e cospe ácido
+      const c0 = Math.floor((z.x - 20 - GX) / CW);
+      let alvoC = -1;
+      for (let c = Math.min(COLS - 1, c0); c >= 0 && c >= c0 - 3; c--) { const p = S.grid[z.r][c]; if (p && p.id !== "espinho" && z.x - (GX + c * CW + CW / 2) < 3 * CW + 10 && z.x > GX + c * CW + CW) { alvoC = c; break; } }
+      z.cuspindo = alvoC >= 0;
+      if (alvoC >= 0 && z.timer <= 0) {
+        z.timer = 2.2 / lento;
+        S.acidos.push({ r: z.r, c: alvoC, x: z.x - 30, y: rowY(z.r) - 20, tx: GX + alvoC * CW + CW / 2 + 10, dmg: 60 });
+        Som.play("esporo");
+      }
+      break;
+    }
+    case "rei": // chama lesmas
+      if (z.timer <= 0 && z.x < W - 40) {
+        z.timer = 9;
+        for (const rr of [z.r - 1, z.r + 1]) if (rr >= 0 && rr < ROWS) { const f = criarInimigo(Math.random() < 0.6 ? "lesma" : "casco", rr, z.x + 30); f.jy = 30; f.jump = { t: 0, x0: f.x, x1: f.x - 10, pouso: true }; }
+        Som.play("corneta", false);
+      }
+      break;
   }
 }
 
@@ -467,6 +578,15 @@ function atualizarInimigos(dt) {
     if (!vivo(z)) continue;
     z.wob += dt * 4; z.hit = Math.max(0, z.hit - dt); z.slow = Math.max(0, z.slow - dt);
     const lento = z.slow > 0 ? 0.5 : 1;
+    habilidades(z, dt, lento);
+    if (!vivo(z)) continue;
+    if (z.preso > 0) { z.preso -= dt; z.eating = false; continue; } // laçada pelo cipó
+    // escavadora: anda por baixo da terra e sai perto da casa
+    if (z.cav) {
+      z.x -= z.speed * lento * dt * (CW / 40);
+      if (z.x < GX + CW * 1.6) { z.cav = false; z.speed = 13; S.fx.push({ type: "poof", x: z.x, y: rowY(z.r), t: 0, life: 0.6, s: 1 }); Som.play("pulo"); }
+      continue;
+    }
     // salto em andamento (saltadora ou filhotes nascendo)
     if (z.jump) {
       z.jump.t += dt / (z.jump.pouso ? 0.35 : 0.7);
@@ -482,12 +602,28 @@ function atualizarInimigos(dt) {
       if (z.type === "saltadora" && !z.jumped) {
         z.jump = { t: 0, x0: z.x, x1: GX + c * CW - 14 }; z.eating = false; Som.play("pulo"); continue;
       }
+      if (z.type === "bomba") { // explode na planta
+        p.hp -= 2500; z.hp = 0; z.engolido = true;
+        S.fx.push({ type: "boom", x: z.x - 20, y: rowY(z.r) + 10, t: 0, life: 0.6, s: 0.45 }); Som.play("explosao");
+        if (p.hp <= 0) { S.grid[z.r][c] = null; Som.play("plantaMorre"); }
+        continue;
+      }
+      if (p.id === "cebola" && z.type !== "gigante" && z.type !== "rei") { // fedor: muda de fileira
+        z.enjoo += dt; p.hp -= z.dmg * dt * lento;
+        if (z.enjoo > 0.5) {
+          const opcoes = [z.r - 1, z.r + 1].filter(rr => rr >= 0 && rr < ROWS);
+          z.r = opcoes[Math.floor(Math.random() * opcoes.length)]; z.enjoo = 0; z.eating = false;
+          S.fx.push({ type: "poof", x: z.x, y: rowY(z.r), t: 0, life: 0.5, s: 0.7 }); Som.play("pulo");
+        }
+        if (p.hp <= 0) { S.grid[z.r][c] = null; Som.play("plantaMorre"); }
+        continue;
+      }
       z.eating = true;
       p.hp -= z.dmg * dt * lento;
       if (p.id === "muralha") ferir(z, 12 * dt, true, true);
       Som.play("mordida");
       if (p.hp <= 0) { S.grid[z.r][c] = null; Som.play("plantaMorre"); }
-    } else {
+    } else if (!(z.type === "cuspideira" && z.cuspindo)) {
       z.eating = false; z.x -= z.speed * lento * dt * (CW / 40);
     }
     if (z.x < GX - 10) {
@@ -545,6 +681,15 @@ function drawPlant(id, x, y, p, alpha = 1) {
 
 function drawEnemy(z) {
   const d = ENEMIES[z.type], y = rowY(z.r) + 10 - z.jy, s = d.size;
+  if (z.cav) { // monte de terra andando
+    const yy = rowY(z.r) + 30, bal = Math.sin(z.wob * 3) * 2;
+    ctx.fillStyle = "#5b3a1e"; ctx.beginPath(); ctx.ellipse(z.x, yy, 30, 13 + bal, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = "#7a5230"; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(z.x - 22 + i * 11, yy - 6 - Math.abs(Math.sin(z.wob * 2 + i)) * 6, 4, 0, 7); ctx.fill(); }
+    if (z.hp < z.max) { ctx.fillStyle = "#0008"; ctx.fillRect(z.x - 22, yy - 30, 44, 5); ctx.fillStyle = "#e33"; ctx.fillRect(z.x - 22, yy - 30, 44 * z.hp / z.max, 5); }
+    return;
+  }
+  ctx.save();
+  if (z.invis > 0) ctx.globalAlpha = 0.22 + Math.sin(z.wob * 6) * 0.08;
   const squish = 1 + Math.sin(z.wob * (z.eating ? 3 : 1)) * 0.06;
   ctx.save(); ctx.translate(z.x, y); ctx.scale(s, s);
   ctx.fillStyle = "#0003"; ctx.beginPath(); ctx.ellipse(0, 24 + z.jy / s, 34 * Math.max(0.4, 1 - z.jy / 120), 8, 0, 0, Math.PI * 2); ctx.fill();
@@ -557,6 +702,11 @@ function drawEnemy(z) {
   spriteOu(nome, 0, 28, 82, squish + chew, 1 / squish - chew, rot, "#8a5");
   ctx.filter = "none";
   if (z.slow > 0) { ctx.fillStyle = "#bfe6ff44"; ctx.beginPath(); ctx.ellipse(0, -10, 34, 34, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (z.preso > 0) { // laço de cipó
+    ctx.strokeStyle = "#3f8a24"; ctx.lineWidth = 5;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(0, -2 - i * 12, 34 - i * 3, 9, 0, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  ctx.restore();
   ctx.restore();
   // barras de vida e escudo
   const top = y - 62 * s;
@@ -674,20 +824,39 @@ function draw() {
     for (const z of S.enemies) if (z.r === r) drawEnemy(z);
   }
   for (const s of S.shots) {
+    if (s.kind === "fogo") {
+      const g = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, 16);
+      g.addColorStop(0, "#fff6a0"); g.addColorStop(0.45, "#ffa21a"); g.addColorStop(1, "#ff3a0a00");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y, 16, 0, 7); ctx.fill();
+      ctx.fillStyle = "#ff6a1a88"; ctx.beginPath(); ctx.arc(s.x - 14, s.y + Math.sin(s.x * 0.2) * 3, 7, 0, 7); ctx.fill();
+      continue;
+    }
     const nome = s.kind === "gelo" ? "tiro_gelo" : s.kind === "esporo" ? "esporo" : "tiro";
     spriteOu(nome, s.x, s.y + 12, s.kind === "esporo" ? 20 : 24, 1, 1, s.x * 0.05, s.kind === "gelo" ? "#bfe6ff" : s.kind === "esporo" ? "#b8f" : "#8de04a");
   }
+  for (const a of S.acidos) { circle(a.x, a.y, 9, "#a6e02a"); circle(a.x + 10, a.y - 2, 5, "#c6f03a99"); }
   for (const l of S.lobs) {
     const k = Math.min(1, l.t), x = l.x0 + (l.tx - l.x0) * k, y = l.y0 + (l.ty - l.y0) * k - Math.sin(Math.PI * k) * 130;
+    if (l.kind === "melancia") {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(k * 8);
+      ctx.fillStyle = "#6ec8f0"; ctx.beginPath(); ctx.ellipse(0, 0, 18, 15, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#2a7aa8"; ctx.lineWidth = 3; for (const o of [-8, 0, 8]) { ctx.beginPath(); ctx.ellipse(o, 0, 3, 14, 0, 0, 7); ctx.stroke(); }
+      ctx.fillStyle = "#fff8"; ctx.beginPath(); ctx.arc(-6, -6, 4, 0, 7); ctx.fill(); ctx.restore();
+      continue;
+    }
     spriteOu("abobora", x, y + 14, 28, 1, 1, k * 8, "#f80");
   }
   for (const f of S.fx) {
     const k = f.t / f.life;
     ctx.globalAlpha = 1 - k;
     if (f.type === "boom") { const sc = (0.6 + k * 0.8) * f.s; spriteOu("explosao", f.x, f.y + 140 * sc, 280 * sc, 1, 1, 0, "#f82"); }
-    else if (f.type === "spark") circle(f.x, f.y, 5 + k * 12, f.kind === "gelo" ? "#dff" : f.kind === "esporo" ? "#d9f" : "#cf8");
+    else if (f.type === "spark") circle(f.x, f.y, 5 + k * 12, f.kind === "gelo" ? "#dff" : f.kind === "esporo" ? "#d9f" : f.kind === "acido" ? "#c6f03a" : "#cf8");
     else if (f.type === "splash") for (let i = 0; i < 8; i++) circle(f.x + Math.cos(i * 0.8) * k * 50, f.y + Math.sin(i * 0.8) * k * 22 - k * 10, 8 * (1 - k) + 2, i % 2 ? "#f90" : "#fc4");
     else if (f.type === "lascas") for (let i = 0; i < 7; i++) { ctx.fillStyle = "#a4733c"; ctx.fillRect(f.x + Math.cos(i) * k * 50, f.y - 20 + Math.sin(i * 2) * k * 30 + k * k * 40, 8, 4); }
+    else if (f.type === "fumaca") for (let i = 0; i < 9; i++) circle(f.x + (i / 8) * f.len * Math.min(1, k * 2.5), f.y + Math.sin(i * 1.7) * 10, 14 + 8 * Math.sin(i + k * 4), "#b48ce0aa");
+    else if (f.type === "laco") { ctx.strokeStyle = "#3f8a24"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.quadraticCurveTo((f.x + f.x2) / 2, f.y - 40, f.x2, f.y2); ctx.stroke(); }
+    else if (f.type === "cura") { ctx.strokeStyle = "#6f6"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(f.x, f.y, 30 + k * 90, (30 + k * 90) * 0.6, 0, 0, 7); ctx.stroke(); ctx.fillStyle = "#8f8"; ctx.font = "bold 22px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText("+", f.x, f.y - 40 - k * 30); }
+    else if (f.type === "gelada") for (let i = 0; i < 10; i++) circle(f.x + Math.cos(i * 0.63) * k * 70, f.y + Math.sin(i * 0.63) * k * 30 - k * 10, 8 * (1 - k) + 2, i % 2 ? "#bfefff" : "#7fd0ff");
     else if (f.type === "poof") for (let i = 0; i < 7; i++) circle(f.x + Math.cos(i) * k * 40 * f.s, f.y + Math.sin(i * 2) * k * 30 * f.s, (10 * (1 - k) + 2) * f.s, "#cde9a0");
     ctx.globalAlpha = 1;
   }
@@ -815,8 +984,8 @@ function fimDeNivel(venceu) {
   setTimeout(() => {
     if (L.final) {
       mostrarTela(`
-        <div class="logo">${img("cristal")}<h2>🌻 Você salvou o jardim!</h2>${img("gigante", "flip")}</div>
-        <p>A Rainha do Pântano recuou e as lesmas voltaram para o brejo. Parabéns, jardineiro(a)!</p>
+        <div class="logo">${img("cristal")}<h2>🌻 Você salvou o jardim!</h2>${img("rei", "flip")}</div>
+        <p>O Rei Lesma foi derrotado e as lesmas voltaram para o brejo de vez. Parabéns, jardineiro(a)!</p>
         <p>Lesmas derrotadas neste nível: <b>${S.killed}</b></p>
         <div class="row"><button id="bMapa" class="big">Voltar aos níveis</button></div>`);
       on("bMapa", telaMapa); Som.musica("menu"); return;

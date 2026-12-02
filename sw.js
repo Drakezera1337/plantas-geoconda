@@ -1,6 +1,6 @@
 // Service worker: guarda todos os arquivos do jogo no aparelho (funciona sem internet).
 // Ao mudar qualquer arquivo do jogo, aumente VERSAO para os celulares baixarem a versão nova.
-const VERSAO = "geoconda-v6";
+const VERSAO = "geoconda-v7";
 const ARQUIVOS = [
   "./",
   "index.html",
@@ -40,7 +40,19 @@ const ARQUIVOS = [
   "assets/tiro.png",
   "assets/tiro_gelo.png",
   "assets/tripla.png",
-  "assets/veloz.png"
+  "assets/veloz.png",
+  "assets/solar.png",
+  "assets/rei.png",
+  "assets/melancia.png",
+  "assets/fumaca.png",
+  "assets/fogo.png",
+  "assets/fantasma.png",
+  "assets/escavadora.png",
+  "assets/cuspideira.png",
+  "assets/curandeira.png",
+  "assets/cipo.png",
+  "assets/cebola.png",
+  "assets/bomba.png"
 ];
 
 self.addEventListener("install", e => {
