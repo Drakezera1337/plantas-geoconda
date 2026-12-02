@@ -1,6 +1,6 @@
 // Service worker: guarda todos os arquivos do jogo no aparelho (funciona sem internet).
 // Ao mudar qualquer arquivo do jogo, aumente VERSAO para os celulares baixarem a versão nova.
-const VERSAO = "geoconda-v5";
+const VERSAO = "geoconda-v6";
 const ARQUIVOS = [
   "./",
   "index.html",

@@ -159,6 +159,7 @@ cv.addEventListener("pointerdown", e => {
   // botões do canto: pausa e som
   if (x > W - 60 && y > 12 && y < 50) { pausar(!S.paused); return; }
   if (x > W - 60 && y > 54 && y < 86) { Som.alternarMusica(); return; }
+  if (x > W - 60 && y > 89 && y < 119) { trocarVel(); return; }
   // sóis
   for (let i = S.drops.length - 1; i >= 0; i--) {
     const d = S.drops[i];
@@ -198,6 +199,11 @@ function plantar(i, r, c) {
   Som.play("plantar");
   if (id === "pimenta") Som.play("pavio");
 }
+// velocidade do jogo (fica salva no aparelho)
+const VELS = [1, 1.5, 2];
+let velIdx = Math.max(0, VELS.indexOf(+localStorage.getItem("geoconda_vel")));
+function trocarVel() { velIdx = (velIdx + 1) % VELS.length; localStorage.setItem("geoconda_vel", VELS[velIdx]); Som.play("clique"); if (S) toast("Velocidade " + textoVel(), 1); }
+const textoVel = () => String(VELS[velIdx]).replace(".", ",") + "x";
 function pausar(v) {
   if (!S || S.over) return;
   S.paused = v; Som.abafar(v);
@@ -244,6 +250,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") { S.sel = -1; S.shovel = false; }
   if (k === "p" || k === " ") { e.preventDefault(); pausar(!S.paused); }
   if (k === "s") { S.shovel = !S.shovel; S.sel = -1; }
+  if (k === "v") trocarVel();
 });
 
 // ============================================================
@@ -636,6 +643,8 @@ function drawHUD() {
   rr(W - 58, 54, 46, 32, 8); ctx.fillStyle = "#0007"; ctx.fill();
   ctx.fillStyle = Som.musicaOn ? "#fff" : "#f88"; ctx.font = "bold 17px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(Som.musicaOn ? "♪" : "♪̸", W - 35, 76);
   if (!Som.musicaOn) { ctx.strokeStyle = "#f88"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(W - 46, 80); ctx.lineTo(W - 24, 60); ctx.stroke(); }
+  rr(W - 58, 90, 46, 28, 8); ctx.fillStyle = velIdx ? "#e0a020dd" : "#0007"; ctx.fill();
+  ctx.fillStyle = velIdx ? "#3a2400" : "#fff"; ctx.font = "bold 14px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText("▶" + textoVel(), W - 35, 109);
   // mensagens
   if (S.msgT > 0) {
     ctx.globalAlpha = Math.min(1, S.msgT);
@@ -714,7 +723,7 @@ function telaMenu() {
       <button id="bMus" class="small"></button><button id="bSfx" class="small"></button>
       <button id="bReset" class="small dim">Apagar progresso</button>
     </div>
-    <p class="hint">${ehToque ? "Toque numa carta e depois na grama para plantar. Os sóis são coletados sozinhos (dá para desligar na pausa)." : "Teclas: 1–8 escolhem a planta · S pá · P pausa · M música · F tela cheia · Esc cancela"}</p>`);
+    <p class="hint">${ehToque ? "Toque numa carta e depois na grama para plantar. Os sóis são coletados sozinhos (dá para desligar na pausa)." : "Teclas: 1–8 escolhem a planta · S pá · P pausa · V velocidade · M música · F tela cheia · Esc cancela"}</p>`);
   atualizarBotoesSom();
   on("bJogar", telaMapa);
   on("bMus", () => { Som.alternarMusica(); atualizarBotoesSom(); });
@@ -832,7 +841,9 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (innerWidth + "x" + innerHeight !== ultimoTam) fit(); // garantia: tela mudou sem aviso
-  if (S && overlay.classList.contains("hide")) update(dt);
+  // velocidade 1x / 1,5x / 2x: avança em passos pequenos para não pular colisões
+  let resto = dt * VELS[velIdx];
+  while (resto > 1e-6 && S && overlay.classList.contains("hide")) { const h = Math.min(resto, 1 / 40); update(h); resto -= h; }
   draw();
   requestAnimationFrame(loop);
 }
