@@ -1,6 +1,6 @@
 // Service worker: guarda todos os arquivos do jogo no aparelho (funciona sem internet).
 // Ao mudar qualquer arquivo do jogo, aumente VERSAO para os celulares baixarem a versão nova.
-const VERSAO = "geoconda-v4";
+const VERSAO = "geoconda-v5";
 const ARQUIVOS = [
   "./",
   "index.html",
@@ -48,7 +48,7 @@ self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("geoconda-v") && k !== VERSAO).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 // Código e página: busca primeiro na internet (pega atualizações) e usa o guardado se estiver offline.

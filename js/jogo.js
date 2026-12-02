@@ -198,7 +198,35 @@ function plantar(i, r, c) {
   Som.play("plantar");
   if (id === "pimenta") Som.play("pavio");
 }
-function pausar(v) { if (!S || S.over) return; S.paused = v; Som.abafar(v); }
+function pausar(v) {
+  if (!S || S.over) return;
+  S.paused = v; Som.abafar(v);
+  if (v) telaPausa(); else esconderTela();
+}
+// coleta automática de sóis (pode ser desligada na pausa)
+let coletaAuto = localStorage.getItem("geoconda_coleta") !== "0";
+function telaPausa() {
+  mostrarTela(`
+    <h2>⏸ Pausado</h2>
+    <p>Nível ${S.lvl + 1}: ${S.L.name} · onda ${S.wave}/${S.totalWaves}</p>
+    <div><button id="bCont" class="big">▶ Continuar</button></div>
+    <div class="row">
+      <button id="bColeta" class="small ${coletaAuto ? "" : "dim"}">☀ Coleta automática: ${coletaAuto ? "ligada" : "desligada"}</button>
+      <button id="bReini" class="small">↻ Reiniciar nível</button>
+    </div>
+    <div class="row">
+      <button id="bMus" class="small"></button><button id="bSfx" class="small"></button>
+      <button id="bSair" class="small dim">⌂ Sair para o mapa</button>
+    </div>
+    <p class="hint">${ehToque ? "" : "P ou Espaço também continuam"}</p>`);
+  atualizarBotoesSom();
+  on("bCont", () => pausar(false));
+  on("bColeta", () => { coletaAuto = !coletaAuto; localStorage.setItem("geoconda_coleta", coletaAuto ? "1" : "0"); telaPausa(); });
+  on("bReini", () => { if (confirm("Reiniciar o nível do começo?")) iniciarNivel(S.lvl, S.deck); });
+  on("bMus", () => { Som.alternarMusica(); atualizarBotoesSom(); });
+  on("bSfx", () => { Som.alternarEfeitos(); atualizarBotoesSom(); });
+  on("bSair", () => { if (confirm("Sair do nível? O progresso desta partida será perdido.")) telaMapa(); });
+}
 // celular em pé ou app minimizado: pausa o jogo (e o som, quando sai do app)
 addEventListener("resize", () => { if (ehToque && innerHeight > innerWidth && emJogo() && !S.paused) pausar(true); });
 document.addEventListener("visibilitychange", () => {
@@ -210,6 +238,7 @@ document.addEventListener("keydown", e => {
   if (k === "f") { toggleFullscreen(); return; }
   if (k === "m") { Som.init(); Som.alternarMusica(); atualizarBotoesSom(); return; }
   if (e.key === "Escape" && pseudoFs) { pseudoFs = false; fit(); }
+  if (S && S.paused && !S.over && (k === "p" || k === " ")) { e.preventDefault(); pausar(false); return; }
   if (!emJogo()) return;
   if (e.key >= "1" && e.key <= "9" && +e.key <= S.deck.length) escolher(+e.key - 1);
   if (e.key === "Escape") { S.sel = -1; S.shovel = false; }
@@ -307,8 +336,13 @@ function update(dt) {
       if (Math.hypot(d.x - 56, d.y - 40) < 14) { S.gems += d.val; S.drops.splice(i, 1); }
       continue;
     }
-    if (d.y < d.ty) d.y += d.v * dt * 3; else d.life -= dt;
-    if (d.life <= 0) S.drops.splice(i, 1);
+    if (d.y < d.ty) d.y += d.v * dt * 3;
+    else {
+      // coleta automática: o sol pousa, brilha um instante e voa sozinho para o contador
+      d.pousado = (d.pousado || 0) + dt;
+      if (coletaAuto && d.pousado > 0.6) { d.collect = true; Som.play("gemaPega"); }
+      else if (!coletaAuto) { d.life -= dt; if (d.life <= 0) S.drops.splice(i, 1); }
+    }
   }
   for (let i = S.fx.length - 1; i >= 0; i--) { S.fx[i].t += dt; if (S.fx[i].t > S.fx[i].life) S.fx.splice(i, 1); }
 
@@ -611,8 +645,6 @@ function drawHUD() {
   }
   if (S.paused) {
     ctx.fillStyle = "#0008"; ctx.fillRect(0, GY, W, H - GY);
-    ctx.fillStyle = "#fff"; ctx.font = "bold 44px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText("PAUSADO", W / 2, H / 2 + 20);
-    ctx.font = "16px Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif"; ctx.fillText(ehToque ? "Toque na tela para continuar" : "P ou Espaço para continuar", W / 2, H / 2 + 50);
   }
 }
 
@@ -682,7 +714,7 @@ function telaMenu() {
       <button id="bMus" class="small"></button><button id="bSfx" class="small"></button>
       <button id="bReset" class="small dim">Apagar progresso</button>
     </div>
-    <p class="hint">${ehToque ? "Toque numa carta e depois na grama para plantar. Toque nos sóis para pegá-los." : "Teclas: 1–8 escolhem a planta · S pá · P pausa · M música · F tela cheia · Esc cancela"}</p>`);
+    <p class="hint">${ehToque ? "Toque numa carta e depois na grama para plantar. Os sóis são coletados sozinhos (dá para desligar na pausa)." : "Teclas: 1–8 escolhem a planta · S pá · P pausa · M música · F tela cheia · Esc cancela"}</p>`);
   atualizarBotoesSom();
   on("bJogar", telaMapa);
   on("bMus", () => { Som.alternarMusica(); atualizarBotoesSom(); });
